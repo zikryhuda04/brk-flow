@@ -26,10 +26,11 @@ import {
   AlertTriangle,
   FolderPlus,
   Users,
-  UserPlus
+  UserPlus,
+  Sparkles
 } from 'lucide-react';
 
-const API_BASE = `http://${window.location.hostname}:5000/api`;
+const API_BASE = `http://${window.location.hostname}/SIRPO/api.php`;
 
 const DEFAULT_USERS = [
   { id: '1', name: 'Admin Operasional KP', nip: 'ADM-2026-001', username: 'admin', password: 'admin123', role: 'Admin' },
@@ -82,6 +83,7 @@ export default function App() {
   const [activeSubMenuId, setActiveSubMenuId] = useState('pln');
   const [selectedFlow, setSelectedFlow] = useState('H0');
   const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [isTransitioning, setIsTransitioning] = useState(false);
 
   const [subMenus, setSubMenus] = useState(() => {
     const saved = localStorage.getItem('brk_submenus');
@@ -112,19 +114,19 @@ export default function App() {
 
   const syncToServer = async (payload) => {
     try {
-      await fetch(`${API_BASE}/save`, {
+      await fetch(API_BASE, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
     } catch (e) {
-      // Offline fallback
+      // Fallback
     }
   };
 
   const fetchDataFromServer = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/data`);
+      const res = await fetch(API_BASE);
       if (res.ok) {
         const data = await res.json();
         if (data.users && data.users.length > 0) {
@@ -145,7 +147,7 @@ export default function App() {
         }
       }
     } catch (e) {
-      // Backend offline
+      // Offline fallback
     }
   }, []);
 
@@ -211,7 +213,6 @@ export default function App() {
     }
   }, [currentUser, permissionRequest.status, permissionRequest.picNip, handleEditTimeout, resetInactivityTimer]);
 
-  // Modals State
   const [picReasonModal, setPicReasonModal] = useState(false);
   const [selectedTargetKey, setSelectedTargetKey] = useState('edit:pln');
   const [inputNik, setInputNik] = useState('');
@@ -224,9 +225,7 @@ export default function App() {
   const [showAddSubMenuModal, setShowAddSubMenuModal] = useState(false);
   const [showUserManagementModal, setShowUserManagementModal] = useState(false);
 
-  // Form Tambah User oleh Admin
   const [newUserForm, setNewUserForm] = useState({ name: '', nip: '', username: '', password: '', role: 'PIC' });
-
   const [newSubMenuTitle, setNewSubMenuTitle] = useState('');
   const [newSubMenuParent, setNewSubMenuParent] = useState('pelimpahan');
   const [editingNode, setEditingNode] = useState(null);
@@ -238,7 +237,6 @@ export default function App() {
   const currentStep = currentFlowSteps[activeStepIndex] || currentFlowSteps[0];
   const currentActiveMenuObj = subMenus.find(m => m.id === activeSubMenuId) || subMenus[0];
 
-  // VALIDASI HAK EDIT: Hanya aktif untuk Admin ATAU PIC pemilik sesi izin (berdasarkan NIP & modul)
   const isCurrentModuleApprovedForPic = currentUser?.role === 'PIC' && 
                                        permissionRequest.status === 'approved' && 
                                        permissionRequest.targetModuleId === activeSubMenuId &&
@@ -246,7 +244,15 @@ export default function App() {
 
   const canEditCurrentWorkflow = currentUser?.role === 'Admin' || isCurrentModuleApprovedForPic;
 
-  // Handler Login dengan Autentikasi Daftar User
+  // Handler Transisi Ganti Tahap yang Halus
+  const handleStepChange = (newIndex) => {
+    setIsTransitioning(true);
+    setTimeout(() => {
+      setActiveStepIndex(newIndex);
+      setIsTransitioning(false);
+    }, 150);
+  };
+
   const handleLogin = (e) => {
     e.preventDefault();
     setLoginError('');
@@ -269,7 +275,6 @@ export default function App() {
     sessionStorage.removeItem('brk_currentUser');
   };
 
-  // Handler Tambah User oleh Admin
   const handleCreateUserByAdmin = (e) => {
     e.preventDefault();
     if (!newUserForm.name || !newUserForm.nip || !newUserForm.username || !newUserForm.password) {
@@ -300,7 +305,6 @@ export default function App() {
     alert(`Akun untuk pegawai ${newUser.name} berhasil dibuat!`);
   };
 
-  // Handler Hapus User oleh Admin
   const handleDeleteUser = (userId) => {
     if (userId === '1') {
       alert('Akun Admin utama tidak dapat dihapus!');
@@ -417,7 +421,8 @@ export default function App() {
       return;
     }
 
-    if (!window.confirm(`Apakah Anda yakin ingin menghapus sub-menu '${menuToDelete.title}' beserta diagram alurnya?`)) return;
+    const confirmDelete = window.confirm(`Apakah Anda yakin ingin menghapus sub-menu '${menuToDelete.title}' beserta diagram alurnya?`);
+    if (!confirmDelete) return;
 
     const updatedMenus = subMenus.filter(m => m.id !== menuToDelete.id);
     const updatedWf = { ...workflowData };
@@ -523,7 +528,7 @@ export default function App() {
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 font-sans text-slate-100">
-        <div className="max-w-md w-full bg-[#07271A] border border-[#0D3B29] rounded-2xl shadow-2xl overflow-hidden">
+        <div className="max-w-md w-full bg-[#07271A] border border-[#0D3B29] rounded-2xl shadow-2xl overflow-hidden transition-all duration-300">
           <div className="p-8 pb-6 border-b border-[#0D3B29] text-center bg-gradient-to-b from-[#0B3825] to-[#07271A]">
             <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 mb-3 text-[#D4AF37]">
               <Lock className="w-6 h-6" />
@@ -645,7 +650,7 @@ export default function App() {
                           }`}
                         >
                           <div className="flex items-center gap-2.5 truncate">
-                            <Zap className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                            <Zap className="w-3.5 h-3.5 text-[#D4AF37]" />
                             <span className="truncate">{sub.title}</span>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -693,7 +698,7 @@ export default function App() {
                           }`}
                         >
                           <div className="flex items-center gap-2.5 truncate">
-                            <AlertCircle className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                            <AlertCircle className="w-3.5 h-3.5 text-[#D4AF37]" />
                             <span className="truncate">{sub.title}</span>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -712,7 +717,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Tombol Khusus Admin: Tambah Sub-Menu & Kelola User PIC */}
             {currentUser?.role === 'Admin' && (
               <div className="space-y-2 pt-1">
                 <button
@@ -748,8 +752,10 @@ export default function App() {
         </div>
       </aside>
 
-      {/* WORKSPACE */}
-      <main className="flex-1 flex flex-col overflow-hidden bg-slate-900">
+      {/* WORKSPACE AREA */}
+      <main className="flex-1 flex flex-col h-screen overflow-hidden bg-slate-900">
+        
+        {/* Navbar Atas */}
         <header className="h-16 bg-slate-800/80 border-b border-slate-700/60 px-6 flex items-center justify-between backdrop-blur shrink-0">
           <div className="flex items-center gap-3">
             <Zap className="w-5 h-5 text-[#D4AF37]" />
@@ -818,100 +824,145 @@ export default function App() {
           </div>
         </header>
 
-        {/* DIAGRAM & SOP WORKSPACE */}
-        <div className="flex-1 p-6 grid grid-cols-12 gap-6 overflow-hidden">
-          <div className="col-span-7 bg-slate-800/60 border border-slate-700/60 rounded-xl p-5 flex flex-col justify-between overflow-y-auto">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-bold text-white uppercase">Diagram Alur: {currentActiveMenuObj?.title}</h2>
-                {canEditCurrentWorkflow && (
-                  <button onClick={handleAddNewStep} className="bg-[#114B35] hover:bg-[#165e43] text-emerald-200 px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
-                    <PlusCircle className="w-3.5 h-3.5 text-[#D4AF37]" /> + Tambah Node
-                  </button>
-                )}
-              </div>
+        {/* WORKSPACE GRID DENGAN TRANSIISI DINAMIS */}
+        <div className="flex-1 p-5 grid grid-cols-12 gap-5 min-h-0 overflow-hidden">
+          
+          {/* PANEL KIRI: DIAGRAM ALUR */}
+          <div className="col-span-8 bg-slate-800/60 border border-slate-700/60 rounded-xl p-5 flex flex-col h-full min-h-0 shadow-lg relative overflow-hidden">
+            
+            {/* Header Judul Diagram */}
+            <div className="flex items-center justify-between pb-3 shrink-0">
+              <h2 className="text-sm font-bold text-white uppercase tracking-wide flex items-center gap-2">
+                <span>Diagram Alur: {currentActiveMenuObj?.title}</span>
+              </h2>
+              {canEditCurrentWorkflow && (
+                <button 
+                  onClick={handleAddNewStep} 
+                  className="bg-[#114B35] hover:bg-[#165e43] text-emerald-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm transition-all active:scale-95"
+                >
+                  <PlusCircle className="w-3.5 h-3.5 text-[#D4AF37]" /> 
+                  <span>+ Tambah Node</span>
+                </button>
+              )}
+            </div>
 
-              <div className="space-y-3.5 my-2">
-                {currentFlowSteps.map((step, idx) => {
-                  const isCompleted = idx < activeStepIndex;
-                  const isActive = idx === activeStepIndex;
-                  return (
-                    <div 
-                      key={step.id} 
-                      onClick={() => setActiveStepIndex(idx)}
-                      className={`cursor-pointer p-4 rounded-xl border flex items-center justify-between transition-all duration-200 ${
-                        isActive ? 'bg-[#0B3324] border-emerald-400 shadow-lg scale-[1.01]' : isCompleted ? 'bg-slate-800/90 border-emerald-800/60 text-slate-300' : 'bg-slate-800/40 border-slate-700/50 text-slate-400'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4 flex-1">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                          isCompleted ? 'bg-emerald-500 text-slate-950' : isActive ? 'bg-[#D4AF37] text-slate-950 animate-pulse' : 'bg-slate-700 text-slate-300'
-                        }`}>
-                          {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : step.id}
-                        </div>
-                        <div>
-                          <div className="text-sm font-semibold text-white">{step.title}</div>
-                          <div className="text-xs text-slate-400 mt-0.5">{step.desc}</div>
-                        </div>
+            {/* Area Scroll Tahapan Alur */}
+            <div className="flex-1 overflow-y-auto pr-1.5 space-y-2.5 min-h-0 mb-3 custom-scrollbar">
+              {currentFlowSteps.map((step, idx) => {
+                const isCompleted = idx < activeStepIndex;
+                const isActive = idx === activeStepIndex;
+                return (
+                  <div 
+                    key={step.id} 
+                    onClick={() => handleStepChange(idx)}
+                    className={`cursor-pointer p-3 rounded-xl border flex items-center justify-between transition-all duration-300 ease-out ${
+                      isActive 
+                        ? 'bg-gradient-to-r from-[#0B3324] to-[#0d3f2c] border-emerald-400 ring-2 ring-emerald-400/50 shadow-lg shadow-emerald-950/40 translate-x-1' 
+                        : isCompleted 
+                          ? 'bg-slate-800/90 border-emerald-800/60 text-slate-300 hover:border-emerald-700 hover:bg-slate-800' 
+                          : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:border-slate-600 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 flex-1 min-w-0 pr-3">
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 transition-all duration-300 ${
+                        isCompleted 
+                          ? 'bg-emerald-500 text-slate-950 scale-100' 
+                          : isActive 
+                            ? 'bg-[#D4AF37] text-slate-950 ring-4 ring-emerald-500/30 animate-pulse' 
+                            : 'bg-slate-700 text-slate-300'
+                      }`}>
+                        {isCompleted ? <CheckCircle2 className="w-4 h-4" /> : step.id}
                       </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono text-emerald-400 bg-slate-900/60 px-2.5 py-1 rounded border border-slate-700">{step.role}</span>
-                        {canEditCurrentWorkflow && (
-                          <div className="flex items-center gap-1">
-                            <button onClick={(e) => { e.stopPropagation(); setEditingNode(step); setShowEditModal(true); }} className="p-1.5 text-amber-400 hover:bg-slate-700 rounded cursor-pointer"><Edit className="w-3.5 h-3.5" /></button>
-                            <button onClick={(e) => { e.stopPropagation(); handleDeleteStep(step.id); }} className="p-1.5 text-red-400 hover:bg-slate-700 rounded cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
-                          </div>
-                        )}
+                      <div className="truncate">
+                        <div className={`text-xs font-bold truncate transition-colors duration-200 ${isActive ? 'text-emerald-200' : 'text-white'}`}>
+                          {step.title}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate mt-0.5">{step.desc}</div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
 
-            <div className="pt-4 border-t border-slate-700/60 text-xs flex justify-between text-slate-400">
-              <span>Progres Alur:</span>
-              <span className="text-emerald-400 font-bold font-mono">Tahap {activeStepIndex + 1} dari {currentFlowSteps.length}</span>
-            </div>
-          </div>
-
-          <div className="col-span-5 bg-slate-800/80 border border-slate-700/60 rounded-xl p-6 flex flex-col justify-between">
-            <div>
-              <div className="border-b border-slate-700 pb-3 mb-4 flex justify-between items-center">
-                <div>
-                  <span className="text-[10px] font-bold text-[#D4AF37] uppercase tracking-wider">Petunjuk SOP Pegawai</span>
-                  <h3 className="text-base font-bold text-white mt-1">{currentStep?.title}</h3>
-                </div>
-                <span className="text-xs bg-emerald-950 text-emerald-300 border border-emerald-800 px-3 py-1 rounded-md font-mono">{currentStep?.role}</span>
-              </div>
-
-              <div className="space-y-3">
-                {currentStep?.details?.map((item, i) => (
-                  <div key={i} className="flex items-start gap-3 text-xs text-slate-300 bg-slate-900/70 p-3 rounded-lg border border-slate-700/50">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>{item}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded border transition-all duration-200 ${
+                        isActive ? 'text-emerald-300 bg-emerald-950/80 border-emerald-600' : 'text-emerald-400 bg-slate-900/60 border-slate-700'
+                      }`}>
+                        {step.role}
+                      </span>
+                      {canEditCurrentWorkflow && (
+                        <div className="flex items-center gap-1">
+                          <button onClick={(e) => { e.stopPropagation(); setEditingNode(step); setShowEditModal(true); }} className="p-1 text-amber-400 hover:bg-slate-700 rounded cursor-pointer transition-colors"><Edit className="w-3.5 h-3.5" /></button>
+                          <button onClick={(e) => { e.stopPropagation(); handleDeleteStep(step.id); }} className="p-1 text-red-400 hover:bg-slate-700 rounded cursor-pointer transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
 
-            <div className="space-y-2 pt-4 border-t border-slate-700/60">
+            {/* TOMBOL NAVIGASI BAWAH */}
+            <div className="pt-3 border-t border-slate-700/70 shrink-0 space-y-2 bg-[#0B1E28]/40 -mx-5 -mb-5 px-5 pb-5 rounded-b-xl">
               <button
                 onClick={() => {
-                  if (activeStepIndex < currentFlowSteps.length - 1) setActiveStepIndex(activeStepIndex + 1);
-                  else { alert("Alur kerja selesai!"); setActiveStepIndex(0); }
+                  if (activeStepIndex < currentFlowSteps.length - 1) {
+                    handleStepChange(activeStepIndex + 1);
+                  } else {
+                    alert("Alur kerja selesai!");
+                    handleStepChange(0);
+                  }
                 }}
-                className="w-full bg-[#114B35] hover:bg-[#165e43] text-emerald-200 py-3 rounded-lg font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full bg-gradient-to-r from-[#114B35] to-[#165e43] hover:from-[#14573e] hover:to-[#1b7352] text-emerald-200 py-3 rounded-lg font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-all duration-300 active:scale-[0.99] shadow-lg shadow-emerald-950/60 border border-emerald-500/40"
               >
-                <span>{activeStepIndex === currentFlowSteps.length - 1 ? 'Selesaikan Alur' : 'Lanjut Langkah Berikutnya'}</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{activeStepIndex === currentFlowSteps.length - 1 ? 'Selesaikan & Tutup Alur' : 'Lanjut Langkah Berikutnya'}</span>
+                <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
               </button>
-              <button onClick={() => setActiveStepIndex(0)} className="w-full bg-slate-800 hover:bg-slate-700 text-slate-400 py-2 text-xs rounded-lg flex items-center justify-center gap-1.5 cursor-pointer">
-                <RotateCcw className="w-3.5 h-3.5" /> Reset ke Awal
+
+              <button 
+                onClick={() => handleStepChange(0)} 
+                className="w-full bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-200 py-2 text-xs rounded-lg flex items-center justify-center gap-1.5 cursor-pointer transition-all duration-200 border border-slate-700/60 font-medium active:scale-[0.99]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> 
+                <span>Reset ke Awal</span>
               </button>
             </div>
           </div>
+
+          {/* PANEL KANAN: PETUNJUK SOP PEGAWAI DENGAN EFEK FADE/SLIDE HALUS */}
+          <div className="col-span-4 bg-slate-800/80 border border-slate-700/60 rounded-xl p-5 flex flex-col h-full min-h-0 shadow-lg overflow-hidden">
+            <div className="border-b border-slate-700 pb-3 mb-3 flex justify-between items-center shrink-0">
+              <div>
+                <span className="text-[10px] font-bold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                  <Sparkles className="w-3 h-3 text-[#D4AF37]" />
+                  Petunjuk SOP Pegawai
+                </span>
+                <h3 className="text-sm font-bold text-white mt-1 transition-all duration-200">
+                  {currentStep?.title}
+                </h3>
+              </div>
+              <span className="text-xs bg-emerald-950 text-emerald-300 border border-emerald-800 px-3 py-1 rounded-md font-mono shrink-0 shadow-inner">
+                {currentStep?.role}
+              </span>
+            </div>
+
+            {/* Container SOP dengan animasi pergantian dinamis */}
+            <div 
+              key={activeStepIndex} 
+              className={`space-y-2.5 flex-1 overflow-y-auto pr-1 min-h-0 transition-all duration-300 ease-out ${
+                isTransitioning ? 'opacity-0 translate-y-2' : 'opacity-100 translate-y-0'
+              }`}
+            >
+              {currentStep?.details?.map((item, i) => (
+                <div 
+                  key={i} 
+                  style={{ transitionDelay: `${i * 50}ms` }}
+                  className="flex items-start gap-2.5 text-xs text-slate-300 bg-slate-900/70 p-3 rounded-lg border border-slate-700/50 leading-relaxed shadow-sm hover:border-emerald-800/60 transition-all duration-200"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
         </div>
       </main>
 
@@ -926,7 +977,6 @@ export default function App() {
               <button onClick={() => setShowUserManagementModal(false)} className="text-slate-400 hover:text-white cursor-pointer">✕</button>
             </div>
 
-            {/* Form Pendaftaran User Baru */}
             <form onSubmit={handleCreateUserByAdmin} className="bg-slate-950/80 p-4 rounded-xl border border-slate-800 mb-4 space-y-3 text-xs">
               <div className="font-semibold text-emerald-300 flex items-center gap-1.5">
                 <UserPlus className="w-4 h-4 text-[#D4AF37]" /> Tambah Akun Pegawai PIC Baru
@@ -989,7 +1039,6 @@ export default function App() {
               </div>
             </form>
 
-            {/* Tabel Daftar Pengguna */}
             <div className="flex-1 overflow-y-auto">
               <div className="text-xs font-semibold text-slate-400 mb-2">Daftar Akun Terdaftar:</div>
               <div className="space-y-2">
